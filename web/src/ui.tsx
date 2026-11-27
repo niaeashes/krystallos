@@ -59,15 +59,50 @@ export function Empty({ children }: { children: ReactNode }) {
   return <div className="empty">{children}</div>
 }
 
-export function Section({ title, actions, children }: { title: ReactNode; actions?: ReactNode; children: ReactNode }) {
+export function Section({
+  title,
+  actions,
+  className,
+  children,
+}: {
+  title: ReactNode
+  actions?: ReactNode
+  className?: string
+  children: ReactNode
+}) {
   return (
-    <section className="section">
+    <section className={className ? `section ${className}` : 'section'}>
       <header className="section-head">
         <h2>{title}</h2>
         {actions && <div className="section-actions">{actions}</div>}
       </header>
-      {children}
+      <div className="section-body">{children}</div>
     </section>
+  )
+}
+
+// CommandBlock shows a command to run, with a button that copies it.
+export function CommandBlock({ command }: { command: string }) {
+  const [copied, setCopied] = useState(false)
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(command)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 1500)
+    } catch {
+      // Without clipboard access the command can still be selected by hand.
+    }
+  }
+  return (
+    <div className="command">
+      <span className="command-prompt" aria-hidden="true">
+        $
+      </span>
+      <pre>{command}</pre>
+      <button type="button" className="command-copy" onClick={copy}>
+        {copied ? 'Copied' : 'Copy'}
+      </button>
+    </div>
   )
 }
 

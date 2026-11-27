@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { Link, NavLink, useNavigate, useParams, useSearchParams } from 'react-router'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
@@ -13,7 +13,8 @@ import {
   type RepoInfo,
   type TreeEntry,
 } from '../api'
-import { Empty, ErrorBox, Identity, Loading, Oid, Section, State, Toggle, parseIdentity } from '../ui'
+import { CommandBlock, Empty, ErrorBox, Identity, Loading, Oid, Section, State, Toggle, parseIdentity, when } from '../ui'
+import { Markdown } from '../markdown'
 import { useMe } from '../App'
 
 type Tab = 'issues' | 'changesets' | 'code'
@@ -26,13 +27,12 @@ export function RepoPage({ tab }: { tab: Tab }) {
   const base = `/${org}/${repo}`
   return (
     <>
-      <div className="page-head">
-        <div className="crumbs">
-          <Link to={`/${org}`}>{org}</Link> / {repo}
-        </div>
-        <h1>{repo}</h1>
-        <Clone info={info.data} />
-      </div>
+      <header className="repo-head">
+        <h1 className="repo-path">
+          <Link to={`/${org}`}>{org}/</Link>
+          <span className="repo-name">{repo}</span>
+        </h1>
+      </header>
       <nav className="tabs">
         <NavLink to={base} end>
           Issues
@@ -40,9 +40,11 @@ export function RepoPage({ tab }: { tab: Tab }) {
         <NavLink to={`${base}/changesets`}>Change sets</NavLink>
         <NavLink to={`${base}/code`}>Code</NavLink>
       </nav>
-      {tab === 'issues' && <Issues org={org} repo={repo} />}
-      {tab === 'changesets' && <ChangeSets org={org} repo={repo} />}
-      {tab === 'code' && <Code org={org} repo={repo} info={info.data} />}
+      <div className="tab-body">
+        {tab === 'issues' && <Issues org={org} repo={repo} />}
+        {tab === 'changesets' && <ChangeSets org={org} repo={repo} />}
+        {tab === 'code' && <Code org={org} repo={repo} info={info.data} />}
+      </div>
     </>
   )
 }
@@ -69,7 +71,7 @@ function cloneCommand(identity: string, email: string, url: string, dir: string)
   )
 }
 
-function Clone({ info }: { info: RepoInfo }) {
+function ClonePanel({ info, onClose }: { info: RepoInfo; onClose: () => void }) {
   const me = useMe()
   const ids = useApi<IdentityInfo[]>('/api/identities')
   const [as, setAs] = useState('')
@@ -78,47 +80,49 @@ function Clone({ info }: { info: RepoInfo }) {
   const { labels } = parseIdentity(identity)
   const dir = [info.repo.name, ...labels].join('-')
   return (
-    <div className="clone">
-      <span className="muted small">clone</span>
-      <code>{info.clone_url}</code>
-      {info.ssh_clone_url && <code>{info.ssh_clone_url}</code>}
+    <Section
+      title="Clone"
+      className="clone-panel"
+      actions={
+        <button type="button" className="button button-quiet" onClick={onClose}>
+          Close
+        </button>
+      }
+    >
+      <h3>Over HTTP, with a token from the Identities page</h3>
+      <CommandBlock command={`git clone ${info.clone_url}`} />
       {info.ssh_clone_url && (
-        <Toggle label="Clone as an identity">
-          {(close) => (
-            <div className="form">
-              <div className="form-actions">
-                <select value={identity} onChange={(e) => setAs(e.target.value)}>
-                  {(ids.data ?? [{ id: me.identity, disabled: false }])
-                    .filter((i) => !i.disabled)
-                    .map((i) => (
-                      <option key={i.id} value={i.id}>
-                        {i.id}
-                      </option>
-                    ))}
-                </select>
-                <button type="button" className="button button-quiet" onClick={close}>
-                  Close
-                </button>
-              </div>
-              <pre className="command">{cloneCommand(identity, `${identity}@${host}`, info.ssh_clone_url!, dir)}</pre>
-              <p className="muted small">
-                Everything committed and pushed in that clone belongs to <Identity handle={identity} />.{' '}
-                {labels.length > 0 ? (
-                  <>
-                    Make its key with <code>ssh-keygen -t ed25519 -f {sshKeyFile(identity)} -C {identity}</code> and add
-                    the <code>.pub</code> line under SSH keys on the Identities page. Run the agent in that clone.
-                  </>
-                ) : (
-                  <>Add your key's <code>.pub</code> line under SSH keys on the Identities page.</>
-                )}{' '}
-                Working in one clone together is fine too: your pushes may carry your agents' commits, and are recorded as
-                yours.
-              </p>
-            </div>
-          )}
-        </Toggle>
+        <>
+          <h3>Over SSH, as an identity</h3>
+          <div className="form-actions">
+            <select aria-label="Identity" value={identity} onChange={(e) => setAs(e.target.value)}>
+              {(ids.data ?? [{ id: me.identity, disabled: false }])
+                .filter((i) => !i.disabled)
+                .map((i) => (
+                  <option key={i.id} value={i.id}>
+                    {i.id}
+                  </option>
+                ))}
+            </select>
+          </div>
+          <CommandBlock command={cloneCommand(identity, `${identity}@${host}`, info.ssh_clone_url, dir)} />
+          <p className="muted small">
+            Everything committed and pushed in that clone belongs to <Identity handle={identity} />.{' '}
+            {labels.length > 0 ? (
+              <>
+                Make its key with <code>ssh-keygen -t ed25519 -f {sshKeyFile(identity)} -C {identity}</code> and add the{' '}
+                <code>.pub</code> line under SSH keys on the Identities page. Run the agent in that clone.
+              </>
+            ) : (
+              <>
+                Add your key's <code>.pub</code> line under SSH keys on the Identities page.
+              </>
+            )}{' '}
+            Working in one clone together is fine too: your pushes may carry your agents' commits, and are recorded as yours.
+          </p>
+        </>
       )}
-    </div>
+    </Section>
   )
 }
 
@@ -217,8 +221,11 @@ function ChangeSets({ org, repo }: { org: string; repo: string }) {
   )
 }
 
+const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
+
 function Code({ org, repo, info }: { org: string; repo: string; info: RepoInfo }) {
   const [params, setParams] = useSearchParams()
+  const [cloning, setCloning] = useState(false)
   const ref = params.get('ref') || info.repo.default_branch
   const path = params.get('path') || ''
   const isFile = params.get('file') === '1'
@@ -229,99 +236,219 @@ function Code({ org, repo, info }: { org: string; repo: string; info: RepoInfo }
     if (next.file) p.set('file', '1')
     setParams(p)
   }
+  const cloneButton = (
+    <button type="button" className="button button-primary" aria-expanded={cloning} onClick={() => setCloning(!cloning)}>
+      Clone
+    </button>
+  )
+  const clonePanel = cloning && <ClonePanel info={info} onClose={() => setCloning(false)} />
   if (info.refs.length === 0) {
     return (
-      <Section title="Code">
-        <Empty>
-          This repository is empty. Push to it with <code>git push {info.clone_url} HEAD:{info.repo.default_branch}</code>.
-        </Empty>
-      </Section>
+      <div className="repo-main">
+        <div className="code-bar">
+          <span>No branches yet</span>
+          {cloneButton}
+        </div>
+        {clonePanel}
+        <Section title="Empty repository">
+          <p className="muted">Push to it to fill it:</p>
+          <CommandBlock command={`git push ${info.clone_url} HEAD:${info.repo.default_branch}`} />
+        </Section>
+      </div>
     )
   }
-  const parts = path ? path.split('/') : []
+  const branches = info.refs.filter((r) => r.kind === 'branch').length
+  const tags = info.refs.filter((r) => r.kind === 'tag').length
   return (
-    <Section
-      title={
-        <span className="pathbar">
-          <select value={ref} onChange={(e) => go({ ref: e.target.value })}>
+    <div className="repo-workspace">
+      <div className="repo-main">
+        <div className="code-bar">
+          <select aria-label="Branch or tag" value={ref} onChange={(e) => go({ ref: e.target.value })}>
             {info.refs.map((r) => (
               <option key={`${r.kind}/${r.name}`} value={r.name}>
                 {r.kind === 'tag' ? `tag ${r.name}` : r.name}
               </option>
             ))}
           </select>
-          <button className="linklike" onClick={() => go({ path: '' })}>
-            {repo}
-          </button>
-          {parts.map((part, i) => (
-            <span key={i}>
-              {' / '}
-              <button className="linklike" onClick={() => go({ path: parts.slice(0, i + 1).join('/') })}>
-                {part}
-              </button>
-            </span>
-          ))}
-        </span>
-      }
-    >
-      {isFile ? <FileView org={org} repo={repo} gitRef={ref} path={path} /> : <TreeView org={org} repo={repo} gitRef={ref} path={path} onOpen={go} />}
-      <History org={org} repo={repo} gitRef={ref} path={path} />
-    </Section>
-  )
-}
-
-function TreeView(props: { org: string; repo: string; gitRef: string; path: string; onOpen: (n: { path: string; file?: boolean }) => void }) {
-  const q = new URLSearchParams({ ref: props.gitRef, path: props.path })
-  const tree = useApi<{ commit: string; entries: TreeEntry[] }>(`${repoPath(props.org, props.repo)}/tree?${q}`)
-  if (tree.isPending) return <Loading />
-  if (tree.error) return <ErrorBox error={tree.error} />
-  return (
-    <>
-      <div className="muted small">
-        at <Oid oid={tree.data.commit} />
+          <span>{count(branches, 'branch', 'branches')}</span>
+          <span>/ {count(tags, 'tag', 'tags')}</span>
+          {cloneButton}
+        </div>
+        {clonePanel}
+        {isFile ? (
+          <FileView org={org} repo={repo} gitRef={ref} path={path} onGo={(p) => go({ path: p })} />
+        ) : (
+          <>
+            <TreeView org={org} repo={repo} gitRef={ref} path={path} onOpen={go} />
+            <Readme org={org} repo={repo} gitRef={ref} path={path} onOpen={go} />
+          </>
+        )}
       </div>
-      <ul className="tree">
-        {tree.data.entries.map((e) => (
-          <li key={e.path}>
-            <button className="linklike tree-entry" onClick={() => props.onOpen({ path: e.path, file: e.type === 'blob' })}>
-              <span className={`tree-icon tree-${e.type}`}>{e.type === 'tree' ? '▸' : '·'}</span>
-              {e.name}
-            </button>
-            {e.size !== undefined && <span className="muted small">{e.size} B</span>}
-          </li>
-        ))}
-      </ul>
-    </>
+      <aside className="repo-side">
+        <History org={org} repo={repo} gitRef={ref} path={path} />
+      </aside>
+    </div>
   )
 }
 
-function FileView(props: { org: string; repo: string; gitRef: string; path: string }) {
-  const q = new URLSearchParams({ ref: props.gitRef, path: props.path })
-  const blob = useApi<{ commit: string; blob: Blob }>(`${repoPath(props.org, props.repo)}/blob?${q}`)
-  if (blob.isPending) return <Loading />
-  if (blob.error) return <ErrorBox error={blob.error} />
+const treePath = (org: string, repo: string, ref: string, path: string) =>
+  `${repoPath(org, repo)}/tree?${new URLSearchParams({ ref, path })}`
+const blobPath = (org: string, repo: string, ref: string, path: string) =>
+  `${repoPath(org, repo)}/blob?${new URLSearchParams({ ref, path })}`
+
+// PathBar names the folder or file shown, each folder above it a step back.
+function PathBar({ repo, path, onGo }: { repo: string; path: string; onGo: (path: string) => void }) {
+  const parts = path.split('/')
+  return (
+    <nav className="pathbar" aria-label="Path">
+      <button type="button" className="linklike" onClick={() => onGo('')}>
+        {repo}
+      </button>
+      {parts.map((part, i) => (
+        <Fragment key={i}>
+          <span aria-hidden="true">/</span>
+          {i === parts.length - 1 ? (
+            <span className="pathbar-current">{part}</span>
+          ) : (
+            <button type="button" className="linklike" onClick={() => onGo(parts.slice(0, i + 1).join('/'))}>
+              {part}
+            </button>
+          )}
+        </Fragment>
+      ))}
+    </nav>
+  )
+}
+
+function size(bytes: number) {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`
+}
+
+type Open = (n: { path: string; file?: boolean }) => void
+
+function TreeView(props: { org: string; repo: string; gitRef: string; path: string; onOpen: Open }) {
+  const tree = useApi<{ commit: string; entries: TreeEntry[] }>(treePath(props.org, props.repo, props.gitRef, props.path))
+  // Folders first, as a file browser lists them; each group keeps git's order.
+  const entries = tree.data
+    ? [...tree.data.entries.filter((e) => e.type === 'tree'), ...tree.data.entries.filter((e) => e.type !== 'tree')]
+    : []
+  return (
+    <div className="box">
+      {props.path && (
+        <div className="box-head">
+          <PathBar repo={props.repo} path={props.path} onGo={(p) => props.onOpen({ path: p })} />
+          {tree.data && (
+            <span className="small muted">
+              at <Oid oid={tree.data.commit} len={7} />
+            </span>
+          )}
+        </div>
+      )}
+      {tree.isPending && (
+        <div className="section-body">
+          <Loading />
+        </div>
+      )}
+      {tree.error && (
+        <div className="section-body">
+          <ErrorBox error={tree.error} />
+        </div>
+      )}
+      {tree.data && entries.length === 0 && (
+        <div className="section-body">
+          <Empty>This folder is empty.</Empty>
+        </div>
+      )}
+      {entries.length > 0 && (
+        <ul className="tree">
+          {entries.map((e) => (
+            <li key={e.path}>
+              <button
+                type="button"
+                className={`file-row file-row-${e.type}`}
+                onClick={() => props.onOpen({ path: e.path, file: e.type === 'blob' })}
+              >
+                <span className="file-name">
+                  {e.name}
+                  {e.type === 'tree' && '/'}
+                </span>
+                <span className="file-meta">{e.size !== undefined ? size(e.size) : e.type === 'commit' ? 'submodule' : ''}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
+const README = /^readme(\.(md|markdown|txt))?$/i
+const isMarkdown = (name: string) => /\.(md|markdown)$/i.test(name)
+
+// Readme shows the README of the folder being browsed, under its files.
+function Readme(props: { org: string; repo: string; gitRef: string; path: string; onOpen: Open }) {
+  // The same query as the file list above, so it is read from the cache.
+  const tree = useApi<{ commit: string; entries: TreeEntry[] }>(treePath(props.org, props.repo, props.gitRef, props.path))
+  const entry = tree.data?.entries
+    .filter((e) => e.type === 'blob' && README.test(e.name))
+    .sort((a, b) => Number(isMarkdown(b.name)) - Number(isMarkdown(a.name)))[0]
+  const blob = useApi<{ commit: string; blob: Blob }>(entry ? blobPath(props.org, props.repo, props.gitRef, entry.path) : null)
+  if (!entry || !blob.data || blob.data.blob.binary) return null
   const b = blob.data.blob
   return (
-    <div className="file">
-      <div className="file-head">
-        <span>{b.path}</span>
-        <span className="muted small">
-          {b.size} bytes at <Oid oid={blob.data.commit} />
-        </span>
+    <section className="box readme">
+      <div className="box-head">
+        <button type="button" className="linklike pathbar-current" onClick={() => props.onOpen({ path: entry.path, file: true })}>
+          {entry.name}
+        </button>
       </div>
-      {b.binary ? (
-        <Empty>Binary file.</Empty>
-      ) : (
-        <pre className="code">
-          {b.content.split('\n').map((line, i) => (
-            <div key={i} className="code-line">
-              <span className="ln">{i + 1}</span>
-              <span>{line}</span>
-            </div>
-          ))}
-        </pre>
+      <div className="readme-body">
+        {isMarkdown(entry.name) ? <Markdown source={b.content} /> : <pre className="readme-plain">{b.content}</pre>}
+      </div>
+    </section>
+  )
+}
+
+function FileView(props: { org: string; repo: string; gitRef: string; path: string; onGo: (path: string) => void }) {
+  const blob = useApi<{ commit: string; blob: Blob }>(blobPath(props.org, props.repo, props.gitRef, props.path))
+  return (
+    <div className="box file">
+      <div className="file-head">
+        <PathBar repo={props.repo} path={props.path} onGo={props.onGo} />
+        {blob.data && (
+          <span className="small muted">
+            {size(blob.data.blob.size)} at <Oid oid={blob.data.commit} len={7} />
+          </span>
+        )}
+      </div>
+      {blob.isPending && (
+        <div className="section-body">
+          <Loading />
+        </div>
       )}
-      {b.truncated && <div className="muted small">Truncated at 1 MiB.</div>}
+      {blob.error && (
+        <div className="section-body">
+          <ErrorBox error={blob.error} />
+        </div>
+      )}
+      {blob.data &&
+        (blob.data.blob.binary ? (
+          <div className="section-body">
+            <Empty>Binary file.</Empty>
+          </div>
+        ) : (
+          <pre className="code">
+            {blob.data.blob.content.split('\n').map((line, i) => (
+              <div key={i} className="code-line">
+                <span className="ln">{i + 1}</span>
+                <span>{line}</span>
+              </div>
+            ))}
+          </pre>
+        ))}
+      {blob.data?.blob.truncated && <div className="section-body muted small">Truncated at 1 MiB.</div>}
     </div>
   )
 }
@@ -329,31 +456,38 @@ function FileView(props: { org: string; repo: string; gitRef: string; path: stri
 function History(props: { org: string; repo: string; gitRef: string; path: string }) {
   const q = new URLSearchParams({ ref: props.gitRef, path: props.path, limit: '20' })
   const log = useApi<{ commits: Commit[] }>(`${repoPath(props.org, props.repo)}/commits?${q}`)
-  if (log.isPending || log.error) return null
   return (
-    <div className="history">
-      <h3>History</h3>
-      <ul className="list">
-        {log.data.commits.map((c) => (
-          <li key={c.oid} className="list-row">
-            <Oid oid={c.oid} />
-            <span className="list-title">{c.subject}</span>
-            {c.committer_identity ? (
-              <Identity handle={c.committer_identity} />
-            ) : (
-              <span className="muted small" title={c.committer_email}>
-                {c.committer_name} (no identity)
-              </span>
-            )}
-            {c.author_identity !== c.committer_identity && (
-              <span className="muted small" title={c.author_email}>
-                authored by {c.author_identity ?? c.author_name}
-              </span>
-            )}
-            <span className="muted small">{new Date(c.committer_date).toLocaleString()}</span>
-          </li>
-        ))}
-      </ul>
-    </div>
+    <section className="history">
+      <div className="history-head">
+        <h2>History</h2>
+        {props.path && <span className="small">{props.path.split('/').pop()}</span>}
+      </div>
+      {log.isPending && <Loading />}
+      <ErrorBox error={log.error} />
+      {log.data?.commits.length === 0 && <Empty>No commits.</Empty>}
+      {log.data && log.data.commits.length > 0 && (
+        <ul className="commits">
+          {log.data.commits.map((c) => (
+            <li key={c.oid}>
+              <div className="commit-subject">{c.subject}</div>
+              <div className="commit-meta">
+                <Oid oid={c.oid} len={7} />
+                {c.committer_identity ? (
+                  <Identity handle={c.committer_identity} />
+                ) : (
+                  <span title={c.committer_email}>{c.committer_name} (no identity)</span>
+                )}
+                {c.author_identity !== c.committer_identity && (
+                  <span title={c.author_email}>authored by {c.author_identity ?? c.author_name}</span>
+                )}
+                <time dateTime={c.committer_date} title={new Date(c.committer_date).toLocaleString()}>
+                  {when(c.committer_date)}
+                </time>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   )
 }

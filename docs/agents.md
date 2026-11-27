@@ -26,7 +26,7 @@ Each connection is a session of the identity, and everything the client does is 
 
 When the server serves SSH (see [docs/server.md](server.md#git-over-ssh)), a key is a credential of one identity, like a standing token: it lasts until revoked and belongs to no session. The person adds keys on the Identities page, for themself or for an identity derived from them; an agent adds none. Ordinary keys (ed25519, ecdsa, RSA of 2048 bits or more) and FIDO keys (`ed25519-sk`) all work.
 
-On one OS account an agent can reach the person's keys, so the server cannot tell them apart by the key. Give each identity a clone of its own instead. A repository's page gives the command under "Clone as an identity":
+On one OS account an agent can reach the person's keys, so the server cannot tell them apart by the key. Give each identity a clone of its own instead. On a repository's Code tab, Clone gives the command under "Over SSH, as an identity":
 
 ```bash
 ssh-keygen -t ed25519 -f ~/.ssh/krystallos_claude -C user:alice/claude

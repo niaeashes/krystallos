@@ -1,8 +1,8 @@
 import { createContext, useContext, type ReactNode } from 'react'
-import { Link, NavLink, Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { get, post, type Me } from './api'
-import { ErrorBox, Identity, Loading, isAuthError } from './ui'
+import { Link, Navigate, Outlet, Route, Routes, useLocation } from 'react-router'
+import { useQuery } from '@tanstack/react-query'
+import { get, type Me } from './api'
+import { ErrorBox, Loading, isAuthError, parseIdentity } from './ui'
 import { LinkPage, LoginPage, RegisterPage } from './pages/Auth'
 import { ConsentPage } from './pages/Consent'
 import { HomePage } from './pages/Home'
@@ -35,33 +35,16 @@ function RequireAuth({ children }: { children: ReactNode }) {
 
 function Layout() {
   const me = useMe()
-  const queryClient = useQueryClient()
-  const navigate = useNavigate()
-  const signOut = async () => {
-    await post('/api/auth/logout')
-    queryClient.clear()
-    navigate('/login')
-  }
   return (
     <>
       <header className="topbar">
         <div className="topbar-inner">
           <Link to="/" className="brand">
-            krystallos
+            Krystallos
           </Link>
-          <nav className="topnav">
-            <NavLink to="/" end>
-              Home
-            </NavLink>
-            <NavLink to="/activity">Activity</NavLink>
-            <NavLink to="/settings">Identities</NavLink>
-          </nav>
-          <div className="topbar-me">
-            <Identity handle={me.identity} />
-            <button className="button button-quiet" onClick={signOut}>
-              Sign out
-            </button>
-          </div>
+          <span className="topbar-user" title={me.identity}>
+            @{parseIdentity(me.identity).root}
+          </span>
         </div>
       </header>
       <main className="page">

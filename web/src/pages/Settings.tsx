@@ -101,7 +101,7 @@ function IdentityTree({ ids, canDisableRoot }: { ids: IdentityInfo[]; canDisable
     <>
       <ul className="list">
         {ids.map((i) => (
-          <li key={i.id} className={`list-row${i.disabled ? ' revoked' : ''}`} style={{ paddingLeft: depth(i.id) * 22 }}>
+          <li key={i.id} className={`list-row${i.disabled ? ' revoked' : ''}`} style={{ paddingLeft: `calc(var(--row-inset, 0px) + ${depth(i.id) * 22}px)` }}>
             <Identity handle={i.id} />
             <code className="muted small">{i.id}</code>
             {i.disabled && <State ok={false}>disabled</State>}

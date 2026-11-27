@@ -20,7 +20,7 @@ export function AuthCard({ title, children }: { title: string; children: ReactNo
   return (
     <div className="auth">
       <div className="auth-card">
-        <div className="brand auth-brand">krystallos</div>
+        <div className="brand auth-brand">Krystallos</div>
         <h1>{title}</h1>
         {children}
       </div>
