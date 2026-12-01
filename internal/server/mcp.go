@@ -406,8 +406,11 @@ type repoArg struct {
 
 type numberArg struct {
 	Repo   string `json:"repo" jsonschema:"the repository, as org/name"`
-	Number int    `json:"number" jsonschema:"the issue or change set number"`
+	Number int    `json:"number" jsonschema:"the number, as in #12"`
 }
+
+// mcpNumbers tells agents how numbers work, so a bare #12 is read right.
+const mcpNumbers = " In a repository, issues, plans and change sets share one sequence of numbers, so #12 names one of them; resolve_number says which."
 
 type codeArg struct {
 	Repo string `json:"repo" jsonschema:"the repository, as org/name"`
@@ -424,12 +427,12 @@ func (s *Server) newMCPServer(sc mcpScope, cache *mcp.SchemaCache, b *mcpBinding
 		opts.SupportedProtocolVersions = mcpVersions()
 		opts.GetSessionID = func() string { return b.id }
 		opts.Instructions = "krystallos is a Git forge where every action is signed by an identity. You act as " + root.Identity +
-			", in session " + root.Session + ", which this connection opened. Work moves from idea to issue to plan to change set." +
+			", in session " + root.Session + ", which this connection opened. Work moves from idea to issue to plan to change set." + mcpNumbers +
 			" For git, get a short-lived credential with git_credential and commit with GIT_COMMITTER_EMAIL set to the committer_email it gives, or pushes are refused." +
 			" A separate run sharing this connection, such as a subagent, opens its own session with open_session and passes its id as the session argument on every call, git_credential included."
 	} else {
 		opts.Instructions = "krystallos is a Git forge where every action is signed by an identity. You act as " + root.Identity +
-			". Work moves from idea to issue to plan to change set. Commit with GIT_COMMITTER_EMAIL set to your commit_email (see whoami), or pushes are refused. Give a separate run, such as a subagent, its own session with open_session." +
+			". Work moves from idea to issue to plan to change set." + mcpNumbers + " Commit with GIT_COMMITTER_EMAIL set to your commit_email (see whoami), or pushes are refused. Give a separate run, such as a subagent, its own session with open_session." +
 			" This endpoint is deprecated: connect to " + s.URL + mcpPath(root.ID()) + " instead."
 	}
 	srv := mcp.NewServer(&mcp.Implementation{Name: "krystallos", Version: "0.1.0"}, opts)
@@ -538,6 +541,22 @@ func (s *Server) newMCPServer(sc mcpScope, cache *mcp.SchemaCache, b *mcpBinding
 		}
 		read(actor, "get_issue", rp.FullName, map[string]int{"issue": in.Number})
 		return a.Issue(ctx, rp.FullName, in.Number)
+	})
+
+	tool(a, sc, srv, "resolve_number", "What a number such as #12 names in a repository: an issue, a plan or a change set, with the issue it belongs to. Numbers given out before the sequence was shared can name more than one.", func(ctx context.Context, actor app.Actor, in numberArg) (any, error) {
+		rp, err := readable(ctx, actor, in.Repo)
+		if err != nil {
+			return nil, err
+		}
+		read(actor, "resolve_number", rp.FullName, map[string]int{"number": in.Number})
+		found, err := a.Resolve(ctx, rp.FullName, in.Number)
+		if err != nil {
+			return nil, err
+		}
+		if len(found) == 0 {
+			return nil, &app.Error{Code: http.StatusNotFound, Msg: fmt.Sprintf("%s#%d not found", rp.FullName, in.Number)}
+		}
+		return map[string]any{"items": found}, nil
 	})
 
 	type createIssueArg struct {

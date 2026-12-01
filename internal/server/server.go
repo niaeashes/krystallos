@@ -130,6 +130,7 @@ func (s *Server) Handler() http.Handler {
 	api("POST /api/repos/{org}/{repo}/grants", s.grantRepo)
 	api("POST /api/repos/{org}/{repo}/perm-sets", s.definePermSet)
 	api("PUT /api/repos/{org}/{repo}/merge-rule", s.setMergeRule)
+	api("GET /api/repos/{org}/{repo}/numbers/{n}", s.resolveNumber)
 	api("POST /api/repos/{org}/{repo}/issues", s.createIssue)
 	api("GET /api/repos/{org}/{repo}/issues", s.listIssues)
 	api("GET /api/repos/{org}/{repo}/issues/{n}", s.getIssue)

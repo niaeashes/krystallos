@@ -80,9 +80,13 @@ func TestEndToEnd(t *testing.T) {
 	if issues := ideaView["issues"].([]any); len(issues) != 1 {
 		t.Fatalf("idea should link to its issue: %v", ideaView)
 	}
-	ok[map[string]int](t, claude, "POST", "/api/repos/acme/app/issues/1/plans", map[string]any{
+	// Issues, plans and change sets of a repository share one sequence of
+	// numbers: the plan is #2, and the change set below #3.
+	if plan := ok[map[string]int](t, claude, "POST", "/api/repos/acme/app/issues/1/plans", map[string]any{
 		"title": "add hello", "steps": []map[string]string{{"title": "write hello.txt"}, {"title": "mention it in README"}},
-	})
+	}); plan["number"] != 2 {
+		t.Fatalf("the plan should take the number after issue 1: %v", plan)
+	}
 
 	// Claude pushes a branch; main stays out of its reach. Its commits name
 	// it as committer: once by its canonical address, once by an address it
@@ -111,14 +115,30 @@ func TestEndToEnd(t *testing.T) {
 		t.Fatalf("a commit under alice's address pushed by claude should be refused:\n%s", out)
 	}
 
-	ok[map[string]int](t, claude, "POST", "/api/repos/acme/app/issues/1/changesets", map[string]any{
-		"title": "hello", "branch": "feat", "plan": 1, "steps": []string{"s1", "s2"},
-	})
+	if cs := ok[map[string]int](t, claude, "POST", "/api/repos/acme/app/issues/1/changesets", map[string]any{
+		"title": "hello", "branch": "feat", "plan": 2, "steps": []string{"s1", "s2"},
+	}); cs["number"] != 3 {
+		t.Fatalf("the change set should take the number after plan 2: %v", cs)
+	}
+	// A number says what it names; read as another kind, it is refused
+	// with what it is.
+	if found := ok[struct {
+		Items []struct {
+			Kind  string `json:"kind"`
+			Issue int    `json:"issue"`
+		} `json:"items"`
+	}](t, claude, "GET", "/api/repos/acme/app/numbers/2", nil); len(found.Items) != 1 || found.Items[0].Kind != "plan" || found.Items[0].Issue != 1 {
+		t.Fatalf("#2 should resolve to the plan on issue 1: %+v", found)
+	}
+	expectStatus(t, claude, "GET", "/api/repos/acme/app/numbers/9", nil, http.StatusNotFound)
+	if code, raw := claude.call("GET", "/api/repos/acme/app/issues/3", nil); code != http.StatusNotFound || !strings.Contains(string(raw), "acme/app#3 is a change set, not an issue") {
+		t.Fatalf("a change set read as an issue should say what it is: %d %s", code, raw)
+	}
 	ok[map[string]any](t, alice, "PUT", "/api/repos/acme/app/merge-rule", map[string]any{"required_approvals": 1, "required_checks": []string{"ci"}})
 
 	// Merging needs both the permission and the records the rule asks for.
-	expectStatus(t, claude, "POST", "/api/repos/acme/app/changesets/1/merge", nil, http.StatusForbidden)
-	expectStatus(t, alice, "POST", "/api/repos/acme/app/changesets/1/merge", nil, http.StatusConflict)
+	expectStatus(t, claude, "POST", "/api/repos/acme/app/changesets/3/merge", nil, http.StatusForbidden)
+	expectStatus(t, alice, "POST", "/api/repos/acme/app/changesets/3/merge", nil, http.StatusConflict)
 
 	// CI is a service: registered on the server from a manifest, installed
 	// into the org with the permissions the manifest asks for.
@@ -128,20 +148,20 @@ func TestEndToEnd(t *testing.T) {
 	ok[map[string]any](t, alice, "POST", "/api/orgs/acme/services", map[string]string{"service": "service:ci"})
 	ci := h.client(ok[map[string]any](t, alice, "POST", "/api/tokens", map[string]any{"identity": "service:ci"})["token"].(string))
 	expectStatus(t, ci, "POST", "/api/repos/acme/app/issues", map[string]string{"title": "not mine to open"}, http.StatusForbidden)
-	cs := ok[changeSetView](t, alice, "GET", "/api/repos/acme/app/changesets/1", nil)
+	cs := ok[changeSetView](t, alice, "GET", "/api/repos/acme/app/changesets/3", nil)
 	ok[map[string]any](t, ci, "POST", "/api/repos/acme/app/checks", map[string]string{"commit": cs.Status.Head, "name": "ci", "status": "success"})
-	ok[map[string]any](t, alice, "POST", "/api/repos/acme/app/changesets/1/reviews", map[string]any{
+	ok[map[string]any](t, alice, "POST", "/api/repos/acme/app/changesets/3/reviews", map[string]any{
 		"verdict": "approve", "body": "looks good",
 		"comments": []map[string]any{{"path": "hello.txt", "line": 1, "side": "new", "body": "nice greeting"}},
 	})
-	cs = ok[changeSetView](t, alice, "GET", "/api/repos/acme/app/changesets/1", nil)
+	cs = ok[changeSetView](t, alice, "GET", "/api/repos/acme/app/changesets/3", nil)
 	if !cs.Status.Mergeable {
 		t.Fatalf("change set should be mergeable now: %+v", cs.Status)
 	}
 	if len(cs.Reviews) != 1 || len(cs.Reviews[0].Comments) != 1 || cs.Reviews[0].Comments[0].Path != "hello.txt" {
 		t.Fatalf("review should carry its line comment: %+v", cs.Reviews)
 	}
-	merged := ok[map[string]string](t, alice, "POST", "/api/repos/acme/app/changesets/1/merge", nil)["commit"]
+	merged := ok[map[string]string](t, alice, "POST", "/api/repos/acme/app/changesets/3/merge", nil)["commit"]
 
 	// The merge is a real merge commit with both parents.
 	h.git(aliceWork, "fetch", "origin")
@@ -193,7 +213,7 @@ func TestEndToEnd(t *testing.T) {
 			CommitterIdentity string `json:"committer_identity"`
 		} `json:"commits"`
 	}](t, alice, "GET", "/api/repos/acme/app/commits?ref=main", nil)
-	if len(log.Commits) != 4 || !strings.HasPrefix(log.Commits[0].Subject, "Merge change set #1") {
+	if len(log.Commits) != 4 || !strings.HasPrefix(log.Commits[0].Subject, "Merge change set #3") {
 		t.Fatalf("unexpected log: %+v", log)
 	}
 	for i, want := range []string{"service:krystallos", "user:alice/claude", "user:alice/claude", "user:alice"} {
@@ -208,7 +228,7 @@ func TestEndToEnd(t *testing.T) {
 			Additions int    `json:"additions"`
 			Patch     string `json:"patch"`
 		} `json:"files"`
-	}](t, alice, "GET", "/api/repos/acme/app/changesets/1/diff", nil)
+	}](t, alice, "GET", "/api/repos/acme/app/changesets/3/diff", nil)
 	if len(diff.Files) != 2 || diff.Files[1].Path != "hello.txt" || diff.Files[1].Status != "A" || !strings.Contains(diff.Files[1].Patch, "+hello") {
 		t.Fatalf("diff of the merged change set should still show its two files: %+v", diff)
 	}

@@ -42,7 +42,7 @@ export function ChangeSetPage() {
       <div className="page-head">
         <div className="crumbs">
           <Link to={`/${org}`}>{org}</Link> / <Link to={`/${org}/${repo}`}>{repo}</Link> /{' '}
-          <Link to={`/${org}/${repo}/issues/${c.issue}`}>issue {c.issue}</Link> / change set {c.number}
+          <Link to={`/${org}/${repo}/issues/${c.issue}`}>issue #{c.issue}</Link> / change set #{c.number}
         </div>
         <h1>{c.title}</h1>
         <div className="meta">
@@ -53,7 +53,7 @@ export function ChangeSetPage() {
           </span>
           {c.plan ? (
             <span className="tag">
-              executes plan {c.plan} v{c.plan_version}: {c.steps.join(', ') || 'no steps named'}
+              executes plan #{c.plan} v{c.plan_version}: {c.steps.join(', ') || 'no steps named'}
             </span>
           ) : (
             <span className="tag">no plan</span>

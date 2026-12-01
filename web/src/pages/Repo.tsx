@@ -177,7 +177,7 @@ function Issues({ org, repo }: { org: string; repo: string }) {
           .reverse()
           .map((i) => (
             <li key={i.number} className="list-row">
-              <span className="num">{i.number}</span>
+              <span className="num">#{i.number}</span>
               <Link to={`/${org}/${repo}/issues/${i.number}`} className="list-title">
                 {i.title}
               </Link>
@@ -201,12 +201,12 @@ function ChangeSets({ org, repo }: { org: string; repo: string }) {
       <ul className="list">
         {sets.data?.map((c) => (
           <li key={c.number} className="list-row">
-            <span className="num">{c.number}</span>
+            <span className="num">#{c.number}</span>
             <Link to={`/${org}/${repo}/changesets/${c.number}`} className="list-title">
               {c.title}
             </Link>
             <span className="muted small">
-              {c.branch} → {c.base} · issue {c.issue}
+              {c.branch} → {c.base} · issue #{c.issue}
             </span>
             <Identity handle={c.author} />
             <State ok={c.merged}>{c.merged ? 'merged' : 'open'}</State>

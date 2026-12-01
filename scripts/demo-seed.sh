@@ -54,8 +54,10 @@ AGENT=$(api "$STANDING" POST /api/sessions '{"label":"demo-session-1"}' | field 
 api "$ADMIN" POST /api/orgs/acme/ideas '{"title":"Greet people","body":"The service should say hello.","repos":["app"]}' >/dev/null
 api "$ADMIN" POST /api/orgs/acme/ideas/1/convert '{"repo":"app"}' >/dev/null
 api "$AGENT" POST /api/orgs/acme/ideas '{"title":"The config loader should be rebuilt","body":"Noticed while working on the greeting; out of scope there.","repos":["app"]}' >/dev/null
-api "$AGENT" POST /api/repos/acme/app/issues/1/plans \
-  '{"title":"Print a greeting from main","body":"Keep it small.","steps":[{"title":"Add a greet function"},{"title":"Call it from main"},{"title":"Mention it in the README"}]}' >/dev/null
+# Issues, plans and change sets share one sequence of numbers, so the plan
+# is not plan 1: take the number it gets.
+PLAN=$(api "$AGENT" POST /api/repos/acme/app/issues/1/plans \
+  '{"title":"Print a greeting from main","body":"Keep it small.","steps":[{"title":"Add a greet function"},{"title":"Call it from main"},{"title":"Mention it in the README"}]}' | field number)
 
 # The agent commits with its own address, registered to its identity, so
 # the server can tell its commits from the admin's.
@@ -70,7 +72,7 @@ git -c user.name=claude -c "user.email=$name+claude@example.test" commit -qam "G
 git_as "$AGENT" push -q origin greet
 
 api "$AGENT" POST /api/repos/acme/app/issues/1/changesets \
-  '{"title":"Greet from main","branch":"greet","plan":1,"steps":["s1","s2"]}' >/dev/null
+  "{\"title\":\"Greet from main\",\"branch\":\"greet\",\"plan\":$PLAN,\"steps\":[\"s1\",\"s2\"]}" >/dev/null
 api "$ADMIN" PUT /api/repos/acme/app/merge-rule '{"required_approvals":1,"required_checks":[]}' >/dev/null
 
 # A bot the admin owns, with an identity the admin derives for its triage

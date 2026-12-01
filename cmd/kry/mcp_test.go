@@ -176,6 +176,15 @@ func TestMCP(t *testing.T) {
 	if view["author"] != "user:niaeashes/claude" {
 		t.Fatalf("the change set should be the agent's: %v", view)
 	}
+	// One sequence of numbers: resolve_number says what a number is, and a
+	// change set's number given to get_issue is refused with what it is.
+	resolved := c.call("resolve_number", map[string]any{"repo": "niaeashes/demo", "number": cs["number"]}, false)
+	if items, _ := resolved["items"].([]any); len(items) != 1 || items[0].(map[string]any)["kind"] != "changeset" || items[0].(map[string]any)["issue"] != issue["number"] {
+		t.Fatalf("the change set's number should resolve to it: %v", resolved)
+	}
+	if res := c.call("get_issue", map[string]any{"repo": "niaeashes/demo", "number": cs["number"]}, true); !strings.Contains(res["error"].(string), "is a change set, not an issue") {
+		t.Fatalf("a change set's number given as an issue should say what it is: %v", res)
+	}
 	diff := c.call("get_changeset_diff", map[string]any{"repo": "niaeashes/demo", "number": cs["number"]}, false)
 	if files, _ := diff["files"].([]any); len(files) != 1 {
 		t.Fatalf("unexpected diff: %v", diff)

@@ -10,6 +10,7 @@ import { OrgPage, IdeaPage } from './pages/Org'
 import { RepoPage } from './pages/Repo'
 import { IssuePage } from './pages/Issue'
 import { ChangeSetPage } from './pages/ChangeSet'
+import { NumberPage } from './pages/Number'
 import { SettingsPage } from './pages/Settings'
 import { ActivityPage } from './pages/Activity'
 
@@ -100,6 +101,7 @@ export function App() {
         <Route path=":org/:repo" element={<RepoPage tab="issues" />} />
         <Route path=":org/:repo/changesets" element={<RepoPage tab="changesets" />} />
         <Route path=":org/:repo/code" element={<RepoPage tab="code" />} />
+        <Route path=":org/:repo/:n" element={<NumberPage />} />
         <Route path=":org/:repo/issues/:n" element={<IssuePage />} />
         <Route path=":org/:repo/changesets/:n" element={<ChangeSetPage />} />
       </Route>
