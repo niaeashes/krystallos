@@ -248,6 +248,11 @@ Issue
 - Issue : Change Set = 1 : N
 - Change Set : Plan = N : 0..1
 
+- In a repository, issues, plans and change sets are numbered from one sequence, so `#12` names exactly one of them. Separate sequences gave issue 1, plan 1 and change set 1 side by side, and a number handed to the wrong call silently read something else.
+- A number passed where another kind is expected is refused with what it does name (`acme/app#12 is a change set, not an issue`). `/acme/app/12` in the web UI, and `resolve_number` over MCP, lead to whatever it is.
+- Ideas live in the org and are numbered there.
+- Numbers given out before the sequence was shared stay as they were: events carry them, and the log is hash-chained. Such a number can name more than one thing.
+
 ### Proposed
 
 **Issue**

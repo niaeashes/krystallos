@@ -155,12 +155,6 @@ type querier interface {
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }
 
-func nextNumber(ctx context.Context, q querier, table, scopeCol, scope string) (int, error) {
-	var n sql.NullInt64
-	err := q.QueryRowContext(ctx, fmt.Sprintf(`SELECT MAX(number) FROM %s WHERE %s = ?`, table, scopeCol), scope).Scan(&n)
-	return int(n.Int64) + 1, err
-}
-
 func mustJSON(v any) string {
 	b, err := json.Marshal(v)
 	if err != nil {

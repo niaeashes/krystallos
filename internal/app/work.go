@@ -57,7 +57,7 @@ func (a *App) CreateIdea(ctx context.Context, by Actor, org, title, body string,
 		if !allowed {
 			return errf(http.StatusForbidden, "%s lacks %s in %s", by.Identity, PermIdeaWrite, org)
 		}
-		if number, err = nextNumber(ctx, tx, "ideas", "org", org); err != nil {
+		if number, err = nextIdeaNumber(ctx, tx, org); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(`INSERT INTO ideas (org, number, title, body, author) VALUES (?, ?, ?, ?, ?)`, org, number, title, body, by.Identity); err != nil {
@@ -163,7 +163,7 @@ func (a *App) createIssue(ctx context.Context, by Actor, fullName, title, body s
 		if err := a.require(ctx, tx, by, repo.Org, repo.FullName, PermIssueWrite); err != nil {
 			return err
 		}
-		if number, err = nextNumber(ctx, tx, "issues", "repo", repo.FullName); err != nil {
+		if number, err = nextRepoNumber(ctx, tx, repo.FullName); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(`INSERT INTO issues (repo, number, title, body, author) VALUES (?, ?, ?, ?, ?)`, repo.FullName, number, title, body, by.Identity); err != nil {
@@ -227,12 +227,9 @@ func (a *App) issueRepo(ctx context.Context, q querier, fullName string, issue i
 	if err != nil {
 		return Repo{}, err
 	}
-	var n int
-	if err := q.QueryRowContext(ctx, `SELECT COUNT(*) FROM issues WHERE repo = ? AND number = ?`, repo.FullName, issue).Scan(&n); err != nil {
-		return Repo{}, err
-	}
-	if n == 0 {
-		return Repo{}, errf(http.StatusNotFound, "issue %s#%d not found", repo.FullName, issue)
+	var one int
+	if err := q.QueryRowContext(ctx, `SELECT 1 FROM issues WHERE repo = ? AND number = ?`, repo.FullName, issue).Scan(&one); err != nil {
+		return Repo{}, missing(ctx, q, repo.FullName, KindIssue, issue, err)
 	}
 	return repo, nil
 }
@@ -267,7 +264,7 @@ func (a *App) CreatePlan(ctx context.Context, by Actor, fullName string, issue i
 		if err := a.require(ctx, tx, by, repo.Org, repo.FullName, PermPlanWrite); err != nil {
 			return err
 		}
-		if number, err = nextNumber(ctx, tx, "plans", "repo", repo.FullName); err != nil {
+		if number, err = nextRepoNumber(ctx, tx, repo.FullName); err != nil {
 			return err
 		}
 		out := make([]Step, len(steps))
@@ -314,7 +311,7 @@ func (a *App) RevisePlan(ctx context.Context, by Actor, fullName string, plan in
 		}
 		var latest int
 		if err := tx.QueryRowContext(ctx, `SELECT latest FROM plans WHERE repo = ? AND number = ?`, repo.FullName, plan).Scan(&latest); err != nil {
-			return notFound(fmt.Sprintf("plan %s/%d", repo.FullName, plan), err)
+			return missing(ctx, tx, repo.FullName, KindPlan, plan, err)
 		}
 		known, err := queryStrings(ctx, tx, `SELECT DISTINCT step FROM plan_steps WHERE repo = ? AND plan = ?`, repo.FullName, plan)
 		if err != nil {
@@ -331,7 +328,7 @@ func (a *App) RevisePlan(ctx context.Context, by Actor, fullName string, plan in
 		for i, s := range steps {
 			if s.ID != "" {
 				if !slices.Contains(known, s.ID) {
-					return errf(http.StatusBadRequest, "step %q is not part of plan %d", s.ID, plan)
+					return errf(http.StatusBadRequest, "step %q is not part of plan #%d", s.ID, plan)
 				}
 				out[i] = Step{ID: s.ID, Title: s.Title}
 				continue
@@ -382,7 +379,7 @@ func (a *App) Plan(ctx context.Context, fullName string, number int) (PlanView, 
 		 JOIN plan_versions v ON v.repo = p.repo AND v.plan = p.number AND v.version = p.latest
 		 WHERE p.repo = ? AND p.number = ?`, fullName, number).Scan(&p.Issue, &p.Title, &p.Author, &p.Version, &p.Body)
 	if err != nil {
-		return PlanView{}, notFound(fmt.Sprintf("plan %s/%d", fullName, number), err)
+		return PlanView{}, missing(ctx, db, fullName, KindPlan, number, err)
 	}
 	rows, err := db.QueryContext(ctx, `SELECT step, title FROM plan_steps WHERE repo = ? AND plan = ? AND version = ? ORDER BY position`, fullName, number, p.Version)
 	if err != nil {
@@ -472,16 +469,16 @@ func (a *App) CreateChangeSet(ctx context.Context, by Actor, fullName string, is
 			var planIssue, latest int
 			err := tx.QueryRowContext(ctx, `SELECT issue, latest FROM plans WHERE repo = ? AND number = ?`, repo.FullName, in.Plan).Scan(&planIssue, &latest)
 			if err != nil {
-				return notFound(fmt.Sprintf("plan %s/%d", repo.FullName, in.Plan), err)
+				return missing(ctx, tx, repo.FullName, KindPlan, in.Plan, err)
 			}
 			if planIssue != issue {
-				return errf(http.StatusBadRequest, "plan %d belongs to issue %d, not %d", in.Plan, planIssue, issue)
+				return errf(http.StatusBadRequest, "plan #%d belongs to issue #%d, not #%d", in.Plan, planIssue, issue)
 			}
 			if in.PlanVersion == 0 {
 				in.PlanVersion = latest
 			}
 			if in.PlanVersion < 1 || in.PlanVersion > latest {
-				return errf(http.StatusBadRequest, "plan %d has no version %d", in.Plan, in.PlanVersion)
+				return errf(http.StatusBadRequest, "plan #%d has no version %d", in.Plan, in.PlanVersion)
 			}
 			steps, err := queryStrings(ctx, tx, `SELECT step FROM plan_steps WHERE repo = ? AND plan = ? AND version = ?`, repo.FullName, in.Plan, in.PlanVersion)
 			if err != nil {
@@ -489,14 +486,14 @@ func (a *App) CreateChangeSet(ctx context.Context, by Actor, fullName string, is
 			}
 			for _, s := range in.Steps {
 				if !slices.Contains(steps, s) {
-					return errf(http.StatusBadRequest, "step %q is not in plan %d version %d", s, in.Plan, in.PlanVersion)
+					return errf(http.StatusBadRequest, "step %q is not in plan #%d version %d", s, in.Plan, in.PlanVersion)
 				}
 			}
 		}
 		if in.Steps == nil {
 			in.Steps = []string{}
 		}
-		if number, err = nextNumber(ctx, tx, "changesets", "repo", repo.FullName); err != nil {
+		if number, err = nextRepoNumber(ctx, tx, repo.FullName); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(`INSERT INTO changesets (repo, number, issue, title, author, branch, base, plan, plan_version) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -538,7 +535,7 @@ func (a *App) changeSet(ctx context.Context, q querier, fullName string, number 
 		`SELECT issue, title, author, branch, base, plan, plan_version, merged_commit FROM changesets WHERE repo = ? AND number = ?`,
 		fullName, number).Scan(&c.Issue, &c.Title, &c.Author, &c.Branch, &c.Base, &c.Plan, &c.PlanVersion, &c.MergedCommit)
 	if err != nil {
-		return ChangeSet{}, notFound(fmt.Sprintf("change set %s#%d", fullName, number), err)
+		return ChangeSet{}, missing(ctx, q, fullName, KindChangeSet, number, err)
 	}
 	c.Steps, err = queryStrings(ctx, q, `SELECT step FROM changeset_steps WHERE repo = ? AND changeset = ? ORDER BY step`, fullName, number)
 	return c, err
@@ -641,7 +638,7 @@ func (a *App) Issue(ctx context.Context, fullName string, number int) (IssueView
 	err := db.QueryRowContext(ctx, `SELECT title, body, author, closed FROM issues WHERE repo = ? AND number = ?`, fullName, number).
 		Scan(&v.Title, &v.Body, &v.Author, &v.Closed)
 	if err != nil {
-		return IssueView{}, notFound(fmt.Sprintf("issue %s#%d", fullName, number), err)
+		return IssueView{}, missing(ctx, db, fullName, KindIssue, number, err)
 	}
 	rows, err := db.QueryContext(ctx, `SELECT org, idea FROM issue_sources WHERE repo = ? AND issue = ?`, fullName, number)
 	if err != nil {
@@ -680,7 +677,7 @@ func (a *App) Issue(ctx context.Context, fullName string, number int) (IssueView
 		}
 		v.Plans = append(v.Plans, pv)
 		if pv.Complete && !v.Closed {
-			v.Hints = append(v.Hints, fmt.Sprintf("every step of plan %d (version %d) has a merged change set", pv.Number, pv.Version))
+			v.Hints = append(v.Hints, fmt.Sprintf("every step of plan #%d (version %d) has a merged change set", pv.Number, pv.Version))
 		}
 	}
 	css, err := queryInts(ctx, db, `SELECT number FROM changesets WHERE repo = ? AND issue = ? ORDER BY number`, fullName, number)

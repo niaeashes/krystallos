@@ -1,6 +1,7 @@
 package server
 
 import (
+	"fmt"
 	"net/http"
 	"slices"
 	"time"
@@ -326,6 +327,27 @@ func (s *Server) setMergeRule(r *http.Request, actor app.Actor) (any, error) {
 		return nil, err
 	}
 	return in, s.App.SetMergeRule(r.Context(), actor, repoFromPath(r), in)
+}
+
+// resolveNumber says what a number names in a repository, where issues,
+// plans and change sets share one sequence of numbers.
+func (s *Server) resolveNumber(r *http.Request, actor app.Actor) (any, error) {
+	repo, err := s.readable(r, actor)
+	if err != nil {
+		return nil, err
+	}
+	n, err := pathInt(r, "n")
+	if err != nil {
+		return nil, err
+	}
+	found, err := s.App.Resolve(r.Context(), repo.FullName, n)
+	if err != nil {
+		return nil, err
+	}
+	if len(found) == 0 {
+		return nil, &app.Error{Code: http.StatusNotFound, Msg: fmt.Sprintf("%s#%d not found", repo.FullName, n)}
+	}
+	return map[string]any{"items": found}, nil
 }
 
 func (s *Server) createIssue(r *http.Request, actor app.Actor) (any, error) {

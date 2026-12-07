@@ -142,7 +142,7 @@ export function OrgPage() {
             .reverse()
             .map((it) => (
               <li key={it.number} className="list-row">
-                <span className="num">{it.number}</span>
+                <span className="num">#{it.number}</span>
                 <Link to={`/${org}/ideas/${it.number}`} className="list-title">
                   {it.title}
                 </Link>
@@ -227,7 +227,7 @@ export function IdeaPage() {
     <>
       <div className="page-head">
         <div className="crumbs">
-          <Link to={`/${org}`}>{org}</Link> / idea {it.number}
+          <Link to={`/${org}`}>{org}</Link> / idea #{it.number}
         </div>
         <h1>{it.title}</h1>
         <div className="meta">
@@ -246,7 +246,7 @@ export function IdeaPage() {
           {it.issues.map((i) => (
             <li key={`${i.repo}#${i.number}`} className="list-row">
               <Link to={`/${i.repo}/issues/${i.number}`}>
-                {i.repo} issue {i.number}
+                {i.repo}#{i.number}
               </Link>
             </li>
           ))}

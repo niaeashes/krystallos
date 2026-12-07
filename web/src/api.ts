@@ -142,6 +142,15 @@ export interface Idea {
   issues: { repo: string; number: number }[]
 }
 
+// What a number names in a repository: issues, plans and change sets share
+// one sequence of numbers there.
+export interface Numbered {
+  kind: 'issue' | 'plan' | 'changeset'
+  number: number
+  issue: number
+  title: string
+}
+
 export interface IssueSummary {
   number: number
   title: string

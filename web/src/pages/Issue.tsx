@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { useEffect, useState } from 'react'
+import { Link, useLocation, useParams } from 'react-router'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { post, repoPath, useApi, type IssueView, type PlanView, type RepoInfo } from '../api'
 import { Empty, ErrorBox, Identity, Loading, Section, State, Text, Toggle } from '../ui'
@@ -21,6 +21,14 @@ export function IssuePage() {
   })
   const close = useMutation({ mutationFn: () => post(`${path}/close`), onSuccess: refresh })
 
+  // A plan has no page of its own: #12 for a plan lands here at #plan-12,
+  // which exists only once the issue has loaded.
+  const { hash } = useLocation()
+  const loaded = !!issue.data
+  useEffect(() => {
+    if (loaded && hash) document.getElementById(hash.slice(1))?.scrollIntoView()
+  }, [loaded, hash])
+
   if (issue.isPending) return <Loading />
   if (issue.error) return <ErrorBox error={issue.error} />
   const it = issue.data
@@ -28,7 +36,7 @@ export function IssuePage() {
     <>
       <div className="page-head">
         <div className="crumbs">
-          <Link to={`/${org}`}>{org}</Link> / <Link to={`/${org}/${repo}`}>{repo}</Link> / issue {it.number}
+          <Link to={`/${org}`}>{org}</Link> / <Link to={`/${org}/${repo}`}>{repo}</Link> / issue #{it.number}
         </div>
         <h1>{it.title}</h1>
         <div className="meta">
@@ -36,7 +44,7 @@ export function IssuePage() {
           <Identity handle={it.author} />
           {it.from_ideas.map((i) => (
             <Link key={`${i.org}/${i.number}`} to={`/${i.org}/ideas/${i.number}`} className="tag">
-              from idea {i.number}
+              from idea #{i.number}
             </Link>
           ))}
         </div>
@@ -67,13 +75,13 @@ export function IssuePage() {
         <ul className="list">
           {it.changesets.map((c) => (
             <li key={c.number} className="list-row">
-              <span className="num">{c.number}</span>
+              <span className="num">#{c.number}</span>
               <Link to={`/${org}/${repo}/changesets/${c.number}`} className="list-title">
                 {c.title}
               </Link>
               <span className="muted small">
                 {c.branch} → {c.base}
-                {c.plan ? ` · plan ${c.plan} v${c.plan_version} ${c.steps.join(', ')}` : ''}
+                {c.plan ? ` · plan #${c.plan} v${c.plan_version} ${c.steps.join(', ')}` : ''}
               </span>
               <Identity handle={c.author} />
               <State ok={!!c.merged_commit}>{c.merged_commit ? 'merged' : 'open'}</State>
@@ -117,10 +125,10 @@ export function IssuePage() {
 
 function Plan({ org, repo, plan }: { org: string; repo: string; plan: PlanView }) {
   return (
-    <div className="plan">
+    <div className="plan" id={`plan-${plan.number}`}>
       <div className="plan-head">
         <strong>
-          Plan {plan.number}: {plan.title}
+          Plan #{plan.number}: {plan.title}
         </strong>
         <span className="muted small">version {plan.version}</span>
         <Identity handle={plan.author} />
@@ -136,7 +144,7 @@ function Plan({ org, repo, plan }: { org: string; repo: string; plan: PlanView }
             <span className="step-sets">
               {s.changesets.map((c) => (
                 <Link key={c} to={`/${org}/${repo}/changesets/${c}`} className="tag">
-                  change set {c}
+                  change set #{c}
                 </Link>
               ))}
             </span>
@@ -238,7 +246,7 @@ function NewChangeSet({ org, repo, issue, onDone }: { org: string; repo: string;
             <option value={0}>No plan</option>
             {issue.plans.map((p) => (
               <option key={p.number} value={p.number}>
-                Executes plan {p.number} (v{p.version}): {p.title}
+                Executes plan #{p.number} (v{p.version}): {p.title}
               </option>
             ))}
           </select>

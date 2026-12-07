@@ -36,13 +36,13 @@ function summary(e: KrystallosEvent) {
     case 'changeset.merged':
       return (
         <>
-          merged change set {String(p.changeset)} as <Oid oid={String(p.commit)} />
+          merged change set #{String(p.changeset)} as <Oid oid={String(p.commit)} />
         </>
       )
     case 'review.submitted':
       return (
         <>
-          reviewed change set {String(p.changeset)}: {String(p.verdict)}
+          reviewed change set #{String(p.changeset)}: {String(p.verdict)}
         </>
       )
     case 'check.reported':
